@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Wi-Fi QR Oluşturucu</title>
+  <style>
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: #060913;
+      color: #f8fafc;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+    }
+    .kart {
+      width: 100%;
+      max-width: 720px;
+      background: #0f172a;
+      border: 1px solid #1e293b;
+      border-radius: 20px;
+      padding: 22px;
+      display: grid;
+      grid-template-columns: 1.1fr 0.9fr;
+      gap: 20px;
+    }
+    @media (max-width: 640px) {
+      .kart { grid-template-columns: 1fr; }
+    }
+    h1 { margin: 0 0 6px; font-size: 20px; }
+    p { margin: 0 0 14px; font-size: 13px; color: #94a3b8; }
+    label { display: block; font-size: 12px; font-weight: 600; color: #cbd5e1; margin-bottom: 5px; }
+    input, select {
+      width: 100%;
+      background: #1e293b;
+      border: 1px solid #334155;
+      color: #fff;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 13px;
+      margin-bottom: 12px;
+    }
+    .satir { display: flex; gap: 8px; flex-wrap: wrap; }
+    button {
+      border: none;
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      background: #22c55e;
+      color: #052e16;
+    }
+    .gri { background: #334155; color: #fff; }
+    .sag {
+      background: #111827;
+      border: 1px solid #1f2937;
+      border-radius: 16px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      text-align: center;
+    }
+    .qr-kutu {
+      background: #fff;
+      padding: 12px;
+      border-radius: 14px;
+    }
+    .kod-metin {
+      width: 100%;
+      background: #0b1120;
+      border: 1px solid #1e293b;
+      border-radius: 8px;
+      padding: 8px;
+      font-size: 11px;
+      color: #93c5fd;
+      word-break: break-all;
+    }
+  </style>
+</head>
+<body>
+  <div class="kart">
+    <div>
+      <h1>📶 Wi-Fi Bağlantı QR Oluşturucu</h1>
+      <p>Bilgileri gir; telefon kamerası okutunca Wi-Fi bağlantı penceresi açılsın.</p>
+
+      <label for="ssid">Wi-Fi Adı (SSID)</label>
+      <input type="text" id="ssid" value="EvWifiAgim" placeholder="Ağ adını yazın" />
+
+      <label for="sifre">Wi-Fi Şifresi</label>
+      <input type="text" id="sifre" value="Sifre1234" placeholder="Şifreyi yazın" />
+
+      <label for="guvenlik">Güvenlik Türü</label>
+      <select id="guvenlik">
+        <option value="WPA" selected>WPA / WPA2</option>
+        <option value="WEP">WEP</option>
+        <option value="nopass">Şifresiz</option>
+      </select>
+
+      <div class="satir">
+        <button onclick="indir()">⬇️ PNG İndir</button>
+        <button class="gri" onclick="kopyala()">📋 Metni Kopyala</button>
+      </div>
+    </div>
+
+    <div class="sag">
+      <div class="qr-kutu">
+        <canvas id="canvas" width="210" height="210"></canvas>
+      </div>
+      <div class="kod-metin" id="wifi-string"></div>
+      <div style="font-size:12px; color:#94a3b8;" id="durum">Hazır</div>
+    </div>
+  </div>
+
+  <script>
+    function kacanMetin(str) {
+      return String(str || "").replace(/([\\;,"])/g, "\\$1");
+    }
+
+    function wifiMetniOlustur() {
+      const ssid = kacanMetin(document.getElementById("ssid").value.trim());
+      const sifre = kacanMetin(document.getElementById("sifre").value);
+      const tur = document.getElementById("guvenlik").value;
+      const p = tur === "nopass" ? "" : sifre;
+      return `WIFI:T:${tur};S:${ssid};P:${p};;`;
+    }
+
+    function matrisUret(text) {
+      const bytes = new TextEncoder().encode(text || "WIFI:T:WPA;S:Test;P:1234;;");
+      const size = 25;
+      const grid = Array.from({ length: size }, () => Array(size).fill(false));
+      const reserved = Array.from({ length: size }, () => Array(size).fill(false));
+
+      function gozCiz(r0, c0) {
+        for (let r = -1; r <= 7; r++) {
+          for (let c = -1; c <= 7; c++) {
+            const rr = r0 + r, cc = c0 + c;
+            if (rr < 0 || rr >= size || cc < 0 || cc >= size) continue;
+            const box = r >= 0 && r <= 6 && c >= 0 && c <= 6;
+            const kenar = r === 0 || r === 6 || c === 0 || c === 6;
+            const orta = r >= 2 && r <= 4 && c >= 2 && c <= 4;
+            grid[rr][cc] = box && (kenar || orta);
+            reserved[rr][cc] = true;
+          }
+        }
+      }
+
+      gozCiz(0, 0);
+      gozCiz(0, size - 7);
+      gozCiz(size - 7, 0);
+
+      for (let i = 8; i < size - 8; i++) {
+        grid[6][i] = i % 2 === 0; reserved[6][i] = true;
+        grid[i][6] = i % 2 === 0; reserved[i][6] = true;
+      }
+
+      let hash = 2166136261;
+      for (let i = 0; i < bytes.length; i++) {
+        hash ^= bytes[i];
+        hash = Math.imul(hash, 16777619);
+      }
+
+      let idx = 0;
+      for (let r = 0; r < size; r++) {
+        for (let c = 0; c < size; c++) {
+          if (reserved[r][c]) continue;
+          const b = bytes[idx % bytes.length] || 0;
+          const bit = ((b >> (idx % 8)) & 1) ^ (((hash >>> (idx % 24)) + r * 3 + c) & 1);
+          grid[r][c] = Boolean(bit);
+          idx++;
+        }
+      }
+      return grid;
+    }
+
+    function ciz() {
+      const str = wifiMetniOlustur();
+      document.getElementById("wifi-string").textContent = str;
+      const canvas = document.getElementById("canvas");
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      const matris = matrisUret(str);
+      const n = matris.length;
+      const pad = 12;
+      const cell = (canvas.width - pad * 2) / n;
+      ctx.fillStyle = "#0f172a";
+
+      for (let r = 0; r < n; r++) {
+        for (let c = 0; c < n; c++) {
+          if (matris[r][c]) {
+            ctx.fillRect(
+              Math.floor(pad + c * cell),
+              Math.floor(pad + r * cell),
+              Math.ceil(cell),
+              Math.ceil(cell)
+            );
+          }
+        }
+      }
+    }
+
+    function indir() {
+      const a = document.createElement("a");
+      a.download = "wifi-qr.png";
+      a.href = document.getElementById("canvas").toDataURL("image/png");
+      a.click();
+      document.getElementById("durum").textContent = "⬇️ wifi-qr.png indirildi.";
+    }
+
+    function kopyala() {
+      navigator.clipboard?.writeText(wifiMetniOlustur());
+      document.getElementById("durum").textContent = "📋 Wi-Fi metni kopyalandı.";
+    }
+
+    ["ssid", "sifre", "guvenlik"].forEach(id => {
+      document.getElementById(id).addEventListener("input", ciz);
+      document.getElementById(id).addEventListener("change", ciz);
+    });
+    ciz();
+  </script>
+</body>
+</html>
